@@ -95,6 +95,10 @@ export function render(state) {
 
   rows.push(['Output', outputNames.join(' and ')]);
 
+  if (dataset && dataset.quality) {
+    rows.push(['Cloudy pixels', state.quality === 'good' ? 'Removed' : 'Kept']);
+  }
+
   if (state.outputs.includes('geotiff')) {
     rows.push(['Map cut', state.extent === 'exact' ? 'Exact shape' : 'Rectangle around the area']);
   }

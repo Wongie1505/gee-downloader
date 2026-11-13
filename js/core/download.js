@@ -104,7 +104,8 @@ async function runTask(task, dataset) {
       folderName: context.folderName,
       projectId: context.projectId,
       period: task.period,
-      extent: context.extent
+      extent: context.extent,
+      quality: context.quality
     });
 
     const operation = await postWithRetry(request.url, request.body);
@@ -252,6 +253,7 @@ export async function startDownload() {
     timeStep: state.timeStep,
     folderName: state.folderName,
     extent: state.extent,
+    quality: state.quality,
     projectId: state.user.projectId
   };
 

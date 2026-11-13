@@ -18,6 +18,21 @@ export default {
   // Marks cells outside the area in an exact clip
   noData: -9999,
 
+  // Optional cloud filter: keep a pixel only if SummaryQA says good (0) or
+  // marginal (1). Cloudy (3) and snow or ice (2) pixels are hidden.
+  quality: {
+    band: 'SummaryQA',
+    maxValue: 1,
+    all: {
+      name: 'All pixels',
+      note: 'A complete series with no gaps. Some values come from cloudy pixels and read too low, mostly in the rainy season.'
+    },
+    good: {
+      name: 'Remove cloudy pixels',
+      note: 'Cleaner values, because cloudy pixels are left out. But in the rainy season some cells, and even whole months, can come out empty, so a table can miss rows.'
+    }
+  },
+
   slug: 'ndvi',
   label: 'Vegetation (NDVI)',
   blurb: 'How green the land is, every 16 days at 250 m.',

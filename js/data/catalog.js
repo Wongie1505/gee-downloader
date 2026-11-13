@@ -6,6 +6,7 @@
 // bandPrefix:    start of each band name in a multiband map file
 // scaleFactor:   multiplies the stored integers into real values
 // noData:        value for empty cells when a map is cut to the exact shape
+// quality:       optional cloud filter: the quality band, the highest value kept, and the texts for both choices
 // validRange:    [low, high], anything outside is a fill code and is hidden
 // nativeWgs84:   false means the data is in another projection and is
 //                converted to plain lat/lon on export

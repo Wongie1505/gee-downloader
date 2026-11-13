@@ -75,6 +75,7 @@ export function render(state) {
   const list = el('div', { class: 'stack' });
   const layout = layoutOptions(state);
   const extent = extentOptions(state);
+  const quality = dataset.quality ? qualityOptions(state, dataset) : null;
 
   layout.hidden = !showLayout(state, dataset);
   extent.hidden = !state.outputs.includes('geotiff');
@@ -103,7 +104,7 @@ export function render(state) {
     );
   });
 
-  return el('div', { class: 'stack' }, list, extent, layout);
+  return el('div', { class: 'stack' }, list, ...(quality ? [quality] : []), extent, layout);
 }
 
 // Class datasets explain their table in their own words
@@ -126,6 +127,26 @@ function layoutOptions(state) {
     box.append(
       el('label', { class: 'check' }, radio, el('span', {}, el('strong', {}, option.name), el('small', {}, option.note)))
     );
+  });
+
+  return box;
+}
+
+// Radio buttons for the optional cloud filter, with what each choice costs.
+// Only datasets that have a quality band show it. It applies to table and map alike.
+function qualityOptions(state, dataset) {
+  const box = el('div', { class: 'stack' }, el('h4', { class: 'info-sub' }, 'Cloudy pixels'));
+
+  ['all', 'good'].forEach((id) => {
+    const option = dataset.quality[id];
+    const radio = el('input', {
+      type: 'radio',
+      name: 'quality',
+      checked: state.quality === id,
+      onchange: () => setState({ quality: id })
+    });
+
+    box.append(el('label', { class: 'check' }, radio, el('span', {}, el('strong', {}, option.name), el('small', {}, option.note))));
   });
 
   return box;
@@ -188,6 +209,11 @@ export function pane(state) {
     if (few !== null) {
       children.push(el('p', { class: 'caveat' }, `${dataset.label} cells are ${dataset.detail.replace(' pixels', '')} wide, so your area holds about ${formatNumber(few)}. An exact shape would keep very few. The rectangle is safer.`));
     }
+  }
+
+  // What the cloud filter does to each output
+  if (dataset.quality && state.quality === 'good' && children.length > 0) {
+    children.push(el('p', { class: 'caveat' }, 'Cloudy pixels are left out. A map shows them as NoData, and a month with no clear pixels gets no row in the table.'));
   }
 
   if (children.length === 0) {

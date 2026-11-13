@@ -13,15 +13,32 @@ const MAX_RASTER_VALUES = 500e6;
 // A problem the user can fix, shown as plain words
 export class RequestError extends Error {}
 
+// Is the optional quality filter switched on for this dataset?
+function qualityOn(dataset, quality) {
+  return quality === 'good' && Boolean(dataset.quality);
+}
+
+// The bands to read. The quality band comes along only when it is needed.
+function bandsFor(dataset, quality) {
+  return qualityOn(dataset, quality) ? [dataset.band, dataset.quality.band] : dataset.band;
+}
+
 // Merge all images of one period into one image
-function combine(inPeriod, dataset) {
+function combine(inPeriod, dataset, quality) {
   let images = inPeriod;
+
+  // Quality filter: hide pixels the dataset itself flags as cloudy or snowy
+  if (qualityOn(dataset, quality)) {
+    const { band, maxValue } = dataset.quality;
+
+    images = images.map((image) => image.updateMask(image.select(band).lte(maxValue)).select(dataset.band));
+  }
 
   // Values outside the valid range are fill codes, not real data, so hide them
   if (dataset.validRange) {
     const [low, high] = dataset.validRange;
 
-    images = inPeriod.map((image) => image.updateMask(image.gte(low).and(image.lte(high))));
+    images = images.map((image) => image.updateMask(image.gte(low).and(image.lte(high))));
   }
 
   let merged = null;
@@ -45,17 +62,17 @@ function combine(inPeriod, dataset) {
 
 // ---- Table: one row per period, the value averaged over the area ----
 
-function buildSeries(dataset, region, spec) {
+function buildSeries(dataset, region, spec, quality) {
   const column = dataset.valueColumn;
   const first = ee.Date(spec.startDate);
-  const collection = ee.ImageCollection(dataset.collection).select(dataset.band);
+  const collection = ee.ImageCollection(dataset.collection).select(bandsFor(dataset, quality));
 
   // Runs on Google's servers, so a long series stays one small request
   const rows = ee.List.sequence(0, spec.count - 1).map((index) => {
     const start = first.advance(index, spec.unit);
     const end = start.advance(1, spec.unit);
     const inPeriod = collection.filterDate(start, end);
-    const stats = combine(inPeriod, dataset).reduceRegion({
+    const stats = combine(inPeriod, dataset, quality).reduceRegion({
       reducer: ee.Reducer.mean(),
       geometry: region,
       scale: dataset.scale,
@@ -74,12 +91,12 @@ function buildSeries(dataset, region, spec) {
   return ee.FeatureCollection(rows).filter(ee.Filter.notNull([column]));
 }
 
-export function buildTableRequest({ dataset, area, range, timeStep, folderName, projectId }) {
+export function buildTableRequest({ dataset, area, range, timeStep, folderName, projectId, quality }) {
   const spec = periodSpec(range, timeStep);
 
   // Planar edges, so a big district is not bent along great circles
   const region = ee.Geometry(area.feature.geometry, null, false);
-  const table = buildSeries(dataset, region, spec);
+  const table = buildSeries(dataset, region, spec, quality);
 
   return {
     url: `${ENDPOINT}/projects/${projectId}/table:export`,
@@ -106,9 +123,9 @@ export function staticImage(dataset) {
   return ee.ImageCollection(dataset.collection).select(dataset.band).mosaic();
 }
 
-function stackPeriods(dataset, spec) {
+function stackPeriods(dataset, spec, quality) {
   const first = ee.Date(spec.startDate);
-  const collection = ee.ImageCollection(dataset.collection).select(dataset.band);
+  const collection = ee.ImageCollection(dataset.collection).select(bandsFor(dataset, quality));
   const indexes = ee.List.sequence(0, spec.count - 1);
 
   // Periods with no images are dropped, in the pictures and in the names alike
@@ -117,7 +134,7 @@ function stackPeriods(dataset, spec) {
       const start = first.advance(index, spec.unit);
       const inPeriod = collection.filterDate(start, start.advance(1, spec.unit));
       const name = ee.String(`${dataset.bandPrefix}_`).cat(start.format(spec.bandFormat));
-      const image = combine(inPeriod, dataset).rename(ee.List([name]));
+      const image = combine(inPeriod, dataset, quality).rename(ee.List([name]));
 
       return ee.Algorithms.If(inPeriod.size().gt(0), image, null);
     })
@@ -156,18 +173,20 @@ function finishRaster(dataset, region, source, extent) {
   return image.clipToBoundsAndScale(region, null, null, null, dataset.scale);
 }
 
-function buildRaster(dataset, region, spec, extent) {
-  return finishRaster(dataset, region, spec ? stackPeriods(dataset, spec) : staticImage(dataset), extent);
+function buildRaster(dataset, region, spec, extent, quality) {
+  return finishRaster(dataset, region, spec ? stackPeriods(dataset, spec, quality) : staticImage(dataset), extent);
 }
 
-// File options for a GeoTIFF. An exact clip says which value means empty.
-function geoTiffOptions(dataset, extent, folderName, name) {
+// File options for a GeoTIFF. Whenever cells can be empty (an exact clip, or
+// hidden cloudy pixels) the file says which value means empty. Without that,
+// empty cells would be written as zeros, which look like data.
+function geoTiffOptions(dataset, extent, quality, folderName, name) {
   const options = {
     fileFormat: 'GEO_TIFF',
     driveDestination: { folder: folderName, filenamePrefix: name }
   };
 
-  if (extent === 'exact') {
+  if (extent === 'exact' || qualityOn(dataset, quality)) {
     options.geoTiffOptions = { noData: { floatValue: dataset.noData } };
   }
 
@@ -185,7 +204,7 @@ function checkSize(area, dataset, bands) {
   }
 }
 
-export function buildImageRequest({ dataset, area, range, timeStep, folderName, projectId, extent }) {
+export function buildImageRequest({ dataset, area, range, timeStep, folderName, projectId, extent, quality }) {
   const spec = dataset.years ? periodSpec(range, timeStep) : null;
   const bands = spec ? spec.count : 1;
 
@@ -196,14 +215,14 @@ export function buildImageRequest({ dataset, area, range, timeStep, folderName, 
   checkSize(area, dataset, bands);
 
   const region = ee.Geometry(area.feature.geometry, null, false);
-  const image = buildRaster(dataset, region, spec, extent);
+  const image = buildRaster(dataset, region, spec, extent, quality);
 
   return {
     url: `${ENDPOINT}/projects/${projectId}/image:export`,
     body: {
       expression: JSON.parse(ee.Serializer.toCloudApiJSON(image)),
       description: `gd_${filePrefix(folderName)}_map`,
-      fileExportOptions: geoTiffOptions(dataset, extent, folderName, filePrefix(folderName)),
+      fileExportOptions: geoTiffOptions(dataset, extent, quality, folderName, filePrefix(folderName)),
       maxPixels: '10000000000',
       requestId: crypto.randomUUID()
     }
@@ -213,25 +232,25 @@ export function buildImageRequest({ dataset, area, range, timeStep, folderName, 
 // ---- Separate files: one map per period, each its own Earth Engine task ----
 
 // One period as its own single-band image
-function periodImage(dataset, spec, period) {
+function periodImage(dataset, spec, period, quality) {
   const start = ee.Date(spec.startDate).advance(period.index, spec.unit);
   const inPeriod = ee
     .ImageCollection(dataset.collection)
-    .select(dataset.band)
+    .select(bandsFor(dataset, quality))
     .filterDate(start, start.advance(1, spec.unit));
 
   const bandName = `${dataset.bandPrefix}_${period.label.replace(/-/g, '_')}`;
 
-  return combine(inPeriod, dataset).rename([bandName]);
+  return combine(inPeriod, dataset, quality).rename([bandName]);
 }
 
-export function buildPeriodRequest({ dataset, area, range, timeStep, folderName, projectId, period, extent }) {
+export function buildPeriodRequest({ dataset, area, range, timeStep, folderName, projectId, period, extent, quality }) {
   const spec = periodSpec(range, timeStep);
 
   checkSize(area, dataset, 1);
 
   const region = ee.Geometry(area.feature.geometry, null, false);
-  const image = finishRaster(dataset, region, periodImage(dataset, spec, period), extent);
+  const image = finishRaster(dataset, region, periodImage(dataset, spec, period, quality), extent);
   const name = `${filePrefix(folderName)}_${period.label}`;
 
   return {
@@ -239,7 +258,7 @@ export function buildPeriodRequest({ dataset, area, range, timeStep, folderName,
     body: {
       expression: JSON.parse(ee.Serializer.toCloudApiJSON(image)),
       description: `gd_${name}`,
-      fileExportOptions: geoTiffOptions(dataset, extent, folderName, name),
+      fileExportOptions: geoTiffOptions(dataset, extent, quality, folderName, name),
       maxPixels: '10000000000',
       requestId: crypto.randomUUID()
     }

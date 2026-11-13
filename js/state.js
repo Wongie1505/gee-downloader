@@ -10,6 +10,7 @@ const state = {
   outputs: [],
   layout: 'separate',
   extent: 'rectangle',
+  quality: 'all',
   folderName: '',
   tasks: []
 };
