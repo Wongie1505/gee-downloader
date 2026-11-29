@@ -48,7 +48,9 @@ export function initWizard(container, paneContainer) {
   bodyEl = el('div', { class: 'step-body' });
   footerEl = el('div', { class: 'step-footer' });
 
-  container.append(progressEl, bodyEl, footerEl);
+  const arrow = el('button', { type: 'button', class: 'back-link', onclick: goBack }, '\u2190 Back');
+
+  container.append(arrow, progressEl, bodyEl, footerEl);
 
   // Only the progress bar and buttons react to state changes
   on('change', updateChrome);
@@ -125,6 +127,16 @@ function renderFooter(flow, index) {
   );
 
   footerEl.replaceChildren(back, next);
+}
+
+// The arrow at the top left: one step back, or home from the first step
+function goBack() {
+  if (getFlow(getState().datasetId).indexOf(current) === 0) {
+    window.location.hash = '#home';
+    return;
+  }
+
+  move(-1);
 }
 
 function move(delta) {

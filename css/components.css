@@ -82,7 +82,7 @@
 
 .layer[aria-pressed="true"] {
   border-color: var(--contour);
-  background: var(--contour-soft);
+  outline: 1px solid var(--contour);
 }
 
 .layer-dot {
@@ -434,14 +434,13 @@ a:not(.btn) {
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-item);
   cursor: pointer;
 }
 
 .chip.on {
-  color: var(--contour);
-  background: var(--contour-soft);
-  border-color: var(--contour);
+  font-weight: 600;
+  border-color: var(--ink);
 }
 
 .leaflet-container.is-drawing,
@@ -468,7 +467,6 @@ a:not(.btn) {
 }
 
 .area-status.ok {
-  background: var(--contour-soft);
   border-color: var(--contour);
 }
 
@@ -557,16 +555,15 @@ a:not(.btn) {
   padding: 3px 10px;
   font: inherit;
   font-size: 13px;
-  color: var(--contour);
-  background: var(--contour-soft);
-  border: 1px solid var(--contour);
-  border-radius: 999px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: var(--r-item);
   cursor: pointer;
 }
 
 .run-pill-failed {
   color: var(--danger);
-  background: #fbeceb;
   border-color: var(--danger);
 }
 
@@ -651,11 +648,8 @@ a:not(.btn) {
 }
 
 .tag {
-  padding: 1px 8px;
-  font-size: 12px;
+  margin-left: 6px;
+  font-size: 13px;
   font-weight: 400;
-  color: var(--contour);
-  background: var(--contour-soft);
-  border: 1px solid var(--contour);
-  border-radius: 999px;
+  color: var(--muted);
 }

@@ -101,7 +101,7 @@
   font-size: 13px;
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-item);
 }
 
 /* Demo mode is obvious on purpose, so it is never mistaken for a real login */

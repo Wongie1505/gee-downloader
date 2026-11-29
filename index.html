@@ -45,29 +45,82 @@
   </header>
 
   <main>
-    <!-- Home: pitch on the left, live map on the right -->
+    <!-- Home: hero, what it does, footer -->
     <section class="screen home" data-screen="home">
-      <div class="home-copy">
-        <h1>Earth Engine data, without the code.</h1>
-        <p class="lede">
-          Pick a dataset and an area in Malawi, and get rainfall, vegetation,
-          land cover or elevation sent straight to your Google Drive. No
-          scripts, and no clicking Run 300 times.
-        </p>
-        <a class="btn btn-primary btn-large" href="#app">Start a download</a>
-        <p class="fine">
-          You need a free Google Earth Engine account.
-          <a href="#about">How it works</a>
-        </p>
+      <div class="hero">
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <h1>Earth Engine data, without the code.</h1>
+            <p class="lede">
+              Pick a dataset and an area in Malawi, and get rainfall, vegetation,
+              land cover or elevation sent straight to your Google Drive. No
+              scripts, and no clicking Run 300 times.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-light btn-large" href="#app">Start a download</a>
+              <a class="btn btn-outline btn-large" href="#about">How it works</a>
+            </div>
+            <p class="hero-fine">You need a free Google Earth Engine account.</p>
+          </div>
+        </div>
       </div>
 
-      <div class="home-map">
-        <div id="hero-map" aria-label="Map of Malawi"></div>
+      <div class="intro">
+        <div class="intro-inner">
+          <div class="intro-text">
+            <h2>Satellite data, ready to use</h2>
+            <p>
+              Google Earth Engine holds decades of satellite data, but getting it
+              out means writing JavaScript and clicking Run for every export. GEE
+              Downloader does that part for you.
+            </p>
+            <p>
+              Choose a dataset, pick a district, draw an area or upload your own,
+              and set the years. The files land in your own Google Drive. Maps can
+              come as one file per month or year, and land cover comes with a
+              legend and a table of the area of each class.
+            </p>
+            <p>Ready now: rainfall, vegetation (NDVI), land cover and elevation.</p>
+            <a class="intro-link" href="#about">See how it works</a>
+          </div>
+
+          <figure class="intro-art">
+            <img
+              src="assets/home/about.jpg"
+              width="510"
+              height="240"
+              loading="lazy"
+              alt="Google Earth Engine logo">
+            <figcaption>Earth Engine does the heavy lifting. This app only sends the request.</figcaption>
+          </figure>
+        </div>
       </div>
+
+      <footer class="site-footer">
+        <div class="site-footer-inner">
+          <div>
+            <strong class="site-footer-brand">GEE Downloader</strong>
+            <p>Satellite data from Google Earth Engine, for Malawi.</p>
+          </div>
+
+          <nav aria-label="Footer">
+            <a href="#app">Start a download</a>
+            <a href="#about">About</a>
+            <a class="contact-link" href="https://github.com/Wongie1505" target="_blank" rel="noopener">Contact</a>
+          </nav>
+        </div>
+
+        <div class="site-footer-small">
+          <p>Built by Wakuzilwa Ms, Malawi University of Science and Technology.</p>
+          <p>Google and Google Earth Engine are trademarks of Google LLC. This project is not affiliated with or endorsed by Google.</p>
+        </div>
+      </footer>
     </section>
 
     <!-- About: what it is, what you need, credits -->
     <section class="screen about" data-screen="about" hidden>
+      <a class="back-link" href="#home" data-back="true">← Back</a>
+
       <h1>About GEE Downloader</h1>
       <p>
         Google Earth Engine holds decades of satellite data, but getting it
@@ -139,7 +192,7 @@
     <nav aria-label="Footer">
       <a href="#about">About</a>
       <a
-        id="contact-link"
+        class="contact-link"
         href="https://github.com/Wongie1505"
         target="_blank"
         rel="noopener">Contact</a>
@@ -218,4 +271,6 @@
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
-<!-- Homepage like the geoportal -->
+
+ <!-- Create usage video-->
+  <!-- Anyone can signup -->

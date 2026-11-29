@@ -145,6 +145,7 @@ export function initDownloads(root) {
     const scroll = main ? main.scrollTop : 0;
 
     root.replaceChildren(
+      el('a', { class: 'back-link', href: '#home', 'data-back': 'true' }, '\u2190 Back'),
       el(
         'div',
         { class: 'downloads-head' },

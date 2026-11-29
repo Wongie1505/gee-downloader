@@ -5,6 +5,9 @@ import { emit, getState } from './state.js';
 
 const SCREENS = ['home', 'about', 'app', 'downloads'];
 
+// How many screens were shown in this visit. Zero or one means there is nothing to go back to.
+let shown = 0;
+
 export function showScreen(name) {
   document.querySelectorAll('[data-screen]').forEach((screen) => {
     screen.hidden = screen.dataset.screen !== name;
@@ -22,6 +25,7 @@ export function showScreen(name) {
   });
 
   document.querySelector('main').scrollTop = 0;
+  shown += 1;
   emit('screen:shown', name);
 }
 
@@ -47,7 +51,26 @@ function resolveScreen() {
   return wanted;
 }
 
+// The back arrow at the top left: the screen before this one, or home when
+// the page was opened straight on this screen
+export function goBack() {
+  if (shown > 1) {
+    window.history.back();
+  } else {
+    window.location.hash = '#home';
+  }
+}
+
 export function initRouter() {
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-back]');
+
+    if (link) {
+      event.preventDefault();
+      goBack();
+    }
+  });
+
   window.addEventListener('hashchange', () => showScreen(resolveScreen()));
   showScreen(resolveScreen());
 }

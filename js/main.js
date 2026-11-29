@@ -18,10 +18,6 @@ initDownloads(document.getElementById('downloads-view'));
 
 // A map needs a visible container, so create each one when its screen first shows
 on('screen:shown', (name) => {
-  if (name === 'home') {
-    getMap('hero-map');
-  }
-
   if (name === 'app') {
     getMap('app-map', { scrollWheelZoom: true });
   }
@@ -41,7 +37,9 @@ await tryRestoreSession();
 document.body.classList.remove('restoring');
 
 if (CONTACT_EMAIL) {
-  document.getElementById('contact-link').href = `mailto:${CONTACT_EMAIL}`;
+  document.querySelectorAll('.contact-link').forEach((link) => {
+    link.href = `mailto:${CONTACT_EMAIL}`;
+  });
 }
 
 initRouter();
