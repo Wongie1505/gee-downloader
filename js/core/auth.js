@@ -6,6 +6,9 @@ const PROJECT_KEY = 'gd_project_id';
 const HELP_KEY = 'gd_help_seen';
 const SESSION_KEY = 'gd_session';
 
+// Earth Engine, plus only the Drive files this app creates (no full Drive access)
+const SCOPES = 'https://www.googleapis.com/auth/earthengine https://www.googleapis.com/auth/drive.file';
+
 // Google tokens last about an hour, so treat them as old a little before that
 const TOKEN_LIFETIME_MS = 60 * 60 * 1000;
 const REFRESH_AFTER_MS = 50 * 60 * 1000;
@@ -56,7 +59,7 @@ export function markHelpSeen() {
 
 // ---- Session kept for this tab only (sessionStorage) ----
 // It survives a refresh and a hard refresh, and it is gone when the tab or
-// browser closes. The token is Earth Engine scope only and lasts about an hour.
+// browser closes. The token has Earth Engine and drive.file scope and lasts about an hour.
 
 function readSession() {
   try {
@@ -110,11 +113,11 @@ export function signIn(projectId) {
     });
 }
 
-// Without a popup it only works if Google can sign the user in silently
-function authenticate({ allowPopup = true } = {}) {
+// Ask Google for a token with only our scopes. Silent mode never opens a window.
+function requestToken({ silent }) {
   return new Promise((resolve, reject) => {
-    if (typeof ee === 'undefined') {
-      reject(new Error('The Earth Engine library did not load. Check your connection and reload.'));
+    if (typeof google === 'undefined' || !google.accounts) {
+      reject(new Error('The Google sign-in script did not load. Check your connection and reload.'));
       return;
     }
 
@@ -123,19 +126,41 @@ function authenticate({ allowPopup = true } = {}) {
       return;
     }
 
-    ee.data.authenticateViaOauth(
-      CLIENT_ID,
-      resolve,
-      reject,
-      null,
-      () => {
-        if (allowPopup) {
-          ee.data.authenticateViaPopup(resolve, reject);
-        } else {
-          reject(new Error('Silent sign-in failed.'));
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      callback: (response) => {
+        if (response.error) {
+          reject(new Error(response.error));
+          return;
         }
+
+        resolve(response);
+      },
+      error_callback: (error) => {
+        reject(new Error((error && error.type) || 'popup_failed'));
       }
-    );
+    });
+
+    // 'none' means no window at all, '' lets Google show its own dialog
+    client.requestAccessToken({ prompt: silent ? 'none' : '' });
+  });
+}
+
+// Get a token from Google and hand it to the Earth Engine library
+function authenticate({ allowPopup = true } = {}) {
+  return requestToken({ silent: !allowPopup }).then((response) => {
+    return new Promise((resolve) => {
+      ee.data.setAuthToken(
+        CLIENT_ID,
+        'Bearer',
+        response.access_token,
+        response.expires_in,
+        [],
+        () => resolve(),
+        false
+      );
+    });
   });
 }
 

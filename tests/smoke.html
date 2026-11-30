@@ -2,29 +2,37 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>GEE smoke test</title>
+  <title>GEE scope test</title>
 
-  <!-- Pin VERSION to a real npm release, never use latest -->
+  <!-- Google sign-in (Identity Services) gives us the token with only the scopes we ask for -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@google/earthengine@1.7.50/build/ee_api_js.js"></script>
 </head>
 
 <body>
-  <h3>GEE smoke test</h3>
+  <h3>GEE scope test (Earth Engine + drive.file only)</h3>
 
   <label>Project ID <input id="project" size="30"></label>
   <br><br>
 
-  <button id="btn-signin">1. Sign in</button>
-  <button id="btn-init">2. Initialize EE</button>
-  <button id="btn-export">3. Export test image</button>
-  <button id="btn-status">4. Check task status</button>
+  <button id="btn-revoke">0. Revoke old access</button>
+  <button id="btn-signin">1. Sign in (limited scopes)</button>
+  <button id="btn-export">2. Export test tile</button>
+  <button id="btn-status">3. Check task status</button>
 
   <pre id="log"></pre>
 
   <script>
-    // Public by design, safe to commit
+    // Public by design, safe to commit (same ID as smoke.html)
     const CLIENT_ID = '29946767193-n4pnft35qmjtvjq0k29fd5t341nrfo33.apps.googleusercontent.com';
 
+    // Only Earth Engine and files this app creates. No full Drive access.
+    const SCOPES = [
+      'https://www.googleapis.com/auth/earthengine',
+      'https://www.googleapis.com/auth/drive.file'
+    ].join(' ');
+
+    let accessToken = null;
     let operationName = null;
 
     // Append a line to the on-page log
@@ -32,98 +40,140 @@
       document.getElementById('log').textContent += message + '\n';
     }
 
-    // Step 1: try silent sign-in, fall back to the popup
-    document.getElementById('btn-signin').onclick = () => {
-      ee.data.authenticateViaOauth(
-        CLIENT_ID,
-        () => log('Signed in'),
-        (err) => log('Auth error: ' + err),
-        null,
-        () => ee.data.authenticateViaPopup(
-          () => log('Signed in (popup)'),
-          (err) => log('Popup error: ' + err)
-        )
+    // Ask Google which scopes the token really has
+    async function showGrantedScopes(token) {
+      const response = await fetch(
+        'https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=' + token
       );
+      const info = await response.json();
+      log('Granted scopes: ' + (info.scope || JSON.stringify(info)));
+    }
+
+    // Step 0: get a fresh token, then revoke it so the old grant is removed
+    document.getElementById('btn-revoke').onclick = () => {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: (response) => {
+          if (response.error) {
+            log('Revoke step error: ' + response.error);
+            return;
+          }
+
+          google.accounts.oauth2.revoke(response.access_token, (done) => {
+            log('Revoked: ' + done.successful);
+            accessToken = null;
+          });
+        }
+      });
+
+      client.requestAccessToken();
     };
 
-    // Step 2: connect EE to the user's Cloud project
-    document.getElementById('btn-init').onclick = () => {
+    // Step 1: sign in with the limited scopes, then hand the token to EE
+    document.getElementById('btn-signin').onclick = () => {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: async (response) => {
+          if (response.error) {
+            log('Sign-in error: ' + response.error);
+            return;
+          }
+
+          accessToken = response.access_token;
+          log('Signed in');
+          await showGrantedScopes(accessToken);
+
+          // Pass the token to the Earth Engine library
+          ee.data.setAuthToken(
+            CLIENT_ID,
+            'Bearer',
+            accessToken,
+            response.expires_in,
+            [],
+            () => log('EE token set'),
+            false
+          );
+
+          // Connect EE to the user's Cloud project
+          const projectId = document.getElementById('project').value.trim();
+          ee.initialize(
+            null,
+            null,
+            () => log('EE initialized'),
+            (err) => log('Init error: ' + err),
+            null,
+            projectId
+          );
+        }
+      });
+
+      client.requestAccessToken();
+    };
+
+    // Step 2: export a small DEM tile through the REST endpoint
+    document.getElementById('btn-export').onclick = async () => {
       const projectId = document.getElementById('project').value.trim();
 
-      ee.initialize(
-        null,
-        null,
-        () => log('EE initialized'),
-        (err) => log('Init error: ' + err),
-        null,
-        projectId
-      );
+      const region = ee.Geometry.Rectangle([33.95, -11.5, 34.05, -11.4]);
+
+      // Clip and scale inside the expression
+      const image = ee.Image('USGS/SRTMGL1_003')
+        .clipToBoundsAndScale(region, null, null, null, 90);
+
+      const body = {
+        expression: JSON.parse(ee.Serializer.toCloudApiJSON(image)),
+        description: 'gd_scope_test',
+        fileExportOptions: {
+          fileFormat: 'GEO_TIFF',
+          driveDestination: {
+            folder: 'GEE_Downloader_Test',
+            filenamePrefix: 'scope_dem'
+          }
+        },
+        requestId: crypto.randomUUID()
+      };
+
+      const url = 'https://earthengine.googleapis.com/v1/projects/'
+        + projectId
+        + '/image:export';
+
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + accessToken,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(body)
+        });
+
+        const data = await response.json();
+        log('Response: ' + JSON.stringify(data));
+
+        // Operation name looks like projects/X/operations/Y
+        operationName = data.name || null;
+      } catch (err) {
+        log('Export error: ' + err);
+      }
     };
 
-   // Step 3: export a small DEM tile through the REST endpoint
-document.getElementById('btn-export').onclick = async () => {
-  const projectId = document.getElementById('project').value.trim();
-
-
-  const region = ee.Geometry.Rectangle([33.95, -11.5, 34.05, -11.4]);
-
-  // Clip and scale inside the expression, so the request needs no region or scale fields
-  const image = ee.Image('USGS/SRTMGL1_003')
-    .clipToBoundsAndScale(region, null, null, null, 90);
-
-  const body = {
-    expression: JSON.parse(ee.Serializer.toCloudApiJSON(image)),
-    description: 'gd_smoke_test',
-    fileExportOptions: {
-      fileFormat: 'GEO_TIFF',
-      driveDestination: {
-        folder: 'GEE_Downloader_Test',
-        filenamePrefix: 'smoke_dem'
+    // Step 3: read the operation state through the library
+    document.getElementById('btn-status').onclick = () => {
+      if (!operationName) {
+        log('No operation yet');
+        return;
       }
-    },
-    requestId: crypto.randomUUID()
-  };
 
-  const url = 'https://earthengine.googleapis.com/v1/projects/'
-    + projectId
-    + '/image:export';
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        // The library already holds the signed-in user's token
-        Authorization: ee.data.getAuthToken(),
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
-    });
-
-    const data = await response.json();
-    log('Response: ' + JSON.stringify(data));
-
-    // Operation name looks like projects/X/operations/Y
-    operationName = data.name || null;
-  } catch (err) {
-    log('Export error: ' + err);
-  }
-};
-
-// Step 4: read the operation state through the library
-document.getElementById('btn-status').onclick = () => {
-  if (!operationName) {
-    log('No operation yet');
-    return;
-  }
-
-  ee.data.getOperation(operationName, (op, err) => {
-    if (err) {
-      log('Status error: ' + err);
-    } else {
-      log('State: ' + JSON.stringify(op.metadata));
-    }
-  });
-};
+      ee.data.getOperation(operationName, (op, err) => {
+        if (err) {
+          log('Status error: ' + err);
+        } else {
+          log('State: ' + JSON.stringify(op.metadata));
+        }
+      });
+    };
   </script>
 </body>
 </html>
